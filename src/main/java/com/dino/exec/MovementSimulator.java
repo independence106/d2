@@ -260,6 +260,41 @@ public final class MovementSimulator {
         return false;
     }
 
+    /**
+     * Simulates walking (with sprint-jump on upward steps, free-fall on drops)
+     * from the player's current position toward the target.
+     * Returns true if the bot reaches the target without horizontal collision.
+     */
+    public boolean simWalkSegment(WorldClient world, EntityPlayerSP player,
+                                   double targetX, double targetY, double targetZ) {
+        if (world == null || player == null || this.unsupportedPhysicsReason(player) != null) {
+            return false;
+        }
+        WorldCollisionAccess collisions = new WorldCollisionAccess(world, player);
+        SimState state = new SimState(player.getEntityBoundingBox(),
+            player.motionX, player.motionY, player.motionZ, player.onGround);
+        if (!MovementSimulator.validState(state)) return false;
+
+        float yaw = MovementSimulator.yawTo(player.posX, player.posZ, targetX, targetZ);
+        double arrivalRadiusSq = 0.35 * 0.35;
+
+        for (int tick = 0; tick < MAX_SIMULATION_TICKS; tick++) {
+            boolean aboveTarget = state.y() < targetY - 0.1;
+            boolean jump = state.onGround && aboveTarget;
+            StepResult result = this.step(collisions, state,
+                new SimulationInput(yaw, 1.0, 0.0, true, jump, false));
+            if (!result.valid || result.state.collidedHorizontally) return false;
+            state = result.state;
+
+            double dx = state.x() - targetX;
+            double dz = state.z() - targetZ;
+            double dy = Math.abs(state.y() - targetY);
+            if (dx * dx + dz * dz <= arrivalRadiusSq && dy < 0.5 && state.onGround)
+                return true;
+        }
+        return false;
+    }
+
     static boolean isPreciseLaunchKind(Protocol.MovementKind kind) {
         switch (kind) {
             case ASCEND: case GAP_JUMP: case PARKOUR_DIAGONAL:
