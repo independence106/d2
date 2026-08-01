@@ -50,10 +50,11 @@ function stringPull(world, moves) {
 
 **`canSimplify(world, fromMove, toMove)`** — geometric LOS check:
 
-- Both moves must be WALK or DIAGONAL_WALK (no ASCEND, DROP, etc.)
+- Moves in range must be WALK, DIAGONAL_WALK, or DROP (no ASCEND, GAP_JUMP, etc.)
 - No moves in the range `[from, to]` have block actions (break/place)
-- All moves in the range are at the same integer floor-Y OR monotonically rising (for step-up)
+- Y is flat, monotonically rising (step-up — sim will sprint-jump), or monotonically falling (drop — sim will walk off edge and free-fall)
 - `segmentClear(world, fromMove.exit, toMove.exit, samples)` with samples scaled to distance (`Math.max(8, Math.ceil(distance * 4))`)
+- For DROP segments: clearance uses `dropClear()` instead of `segmentClear()` to check the falling trajectory
 
 **`mergeSegment(moves, start, end)`**:
 
@@ -67,7 +68,7 @@ function stringPull(world, moves) {
 }
 ```
 
-The merged move is always `WALK` kind — the WalkExecutor doesn't care whether it's cardinal or diagonal, it just walks toward the exit at whatever yaw the trig gives.
+The merged move keeps the **first move's kind** — if the range starts with WALK, it's WALK. If it starts with DROP, it's DROP. The executor just walks toward the exit at whatever yaw the trig gives. For DROP, the DropExecutor already handles continuous falling.
 
 ---
 
@@ -103,8 +104,11 @@ float yaw = yawTo(player.posX, player.posZ, targetX, targetZ);
 double arrivalRadiusSq = 0.35 * 0.35;  // XZ arrival envelope
 
 for (int tick = 0; tick < MAX_SIMULATION_TICKS; tick++) {
-    boolean belowTarget = state.y() < targetY - 0.1;
-    boolean jump = state.onGround && belowTarget;
+    boolean aboveTarget = state.y() < targetY - 0.1;
+    boolean belowTarget = state.y() > targetY + 0.1;
+    // Sprint-jump up steps when target is above
+    // For drops (target below), just hold forward — gravity does the work
+    boolean jump = state.onGround && aboveTarget;
     StepResult result = step(collisions, state,
         new SimulationInput(yaw, 1.0, 0.0, true, jump, false));
     if (!result.valid || result.state.collidedHorizontally) return false;
@@ -118,6 +122,8 @@ for (int tick = 0; tick < MAX_SIMULATION_TICKS; tick++) {
 }
 return false;
 ```
+
+For DROP segments: the sim holds forward+sprint the entire time. When the bot walks off a ledge, gravity takes over. The collision engine handles the fall naturally. If the bot hits a wall mid-fall or lands somewhere unexpected, `collidedHorizontally` or the arrival check fails and the segment splits.
 
 **New optimizer: `SimStringPullOpt`**:
 
@@ -178,9 +184,9 @@ private int binarySearchFarthest(List<Protocol.Move> moves, int startIdx,
 ```
 
 **`isMergeableRange`** — quick geometric pre-filter before spending a sim call:
-- All moves in `[start, mid]` are WALK or DIAGONAL_WALK
+- All moves in `[start, mid]` are WALK, DIAGONAL_WALK, or DROP
 - No block actions in range
-- Y is non-decreasing (or flat)
+- Y is flat, non-decreasing (step-up), or non-increasing (drop)
 
 **Integration in NavigationService.acceptPath()**:
 
@@ -222,8 +228,9 @@ executor.start(finalPath);
 
 ## Constraints
 
-- Only merges WALK and DIAGONAL_WALK moves
-- Never merges across ASCEND/DROP/GAP_JUMP/NEO/BRIDGE/TOWER/SWIM/CLIMB/STRAIGHT_DOWN
+- Only merges WALK, DIAGONAL_WALK, and DROP moves
+- Never merges across ASCEND/GAP_JUMP/NEO/BRIDGE/TOWER/SWIM/CLIMB/STRAIGHT_DOWN
+- DROP merges only when Y is monotonically decreasing — the bot walks off the edge and falls naturally
 - Never merges moves with block actions
 - Binary search limited to O(log n) sim calls per merge point
 - Each sim call limited to MAX_SIMULATION_TICKS (120)
@@ -234,5 +241,5 @@ executor.start(finalPath);
 ## Out of Scope
 
 - Changing the A\* heuristic or cost model (the zigzag is still produced, just simplified after)
-- Merging jump/parkour moves into long arcs (those need precise per-tick timing)
+- Merging ASCEND/GAP_JUMP/parkour moves into long arcs (those need precise per-tick timing)
 - Brain-side physics simulation (the brain only does geometric LOS; Java does the real sim)
