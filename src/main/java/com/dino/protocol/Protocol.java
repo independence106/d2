@@ -384,17 +384,18 @@ public final class Protocol {
         }
         switch (kind) {
             case WALK: {
-                // String-pull optimizer merges consecutive WALK nodes into long
-                // straight segments (horizontal can be many blocks). The global
-                // 12.0 plausibility ceiling above bounds the upper limit; here we
-                // only enforce the WALK-specific constraint: near-flat vertical.
-                if (Math.abs(dy) <= 0.6001 && horizontal >= 0.01) break;
+                // Merged WALK segments span many flat-per-step nodes, so on a
+                // staircase the net vertical (dy) can far exceed the original
+                // per-node 0.6 limit. Allow any slope up to 45 degrees
+                // (|dy| <= horizontal); the global 64.0 dy ceiling guards the
+                // absurd case. horizontal >= 0.01 rules out a zero-length move.
+                if (horizontal >= 0.01 && Math.abs(dy) <= horizontal) break;
                 throw new ProtocolException("Invalid WALK geometry at " + index);
             }
             case DIAGONAL_WALK: {
-                // Merged diagonals span multiple blocks horizontally; keep only
-                // the must-be-diagonal (both axes move) and near-flat constraints.
-                if (Math.abs(dy) <= 0.6001 && dx >= 0.01 && dz >= 0.01) break;
+                // Merged diagonals: both axes must move, and allow any slope up
+                // to 45 degrees (|dy| <= horizontal) for staircase merges.
+                if (dx >= 0.01 && dz >= 0.01 && Math.abs(dy) <= horizontal) break;
                 throw new ProtocolException("Invalid DIAGONAL_WALK geometry at " + index);
             }
             case ASCEND: {
