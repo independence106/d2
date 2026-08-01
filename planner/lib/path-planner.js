@@ -1293,14 +1293,79 @@ function getNeighbors (
   return [...cheapest.values()]
 }
 
-function reconstruct (node) {
+function stringPull (world, moves) {
+  if (!Array.isArray(moves) || moves.length <= 1) return moves
+
+  const SIMPLIFIABLE = new Set(["WALK", "DIAGONAL_WALK", "DROP"])
+
+  function canSimplifyRange (startIdx, endIdx) {
+    let hasDrop = false
+    for (let i = startIdx; i <= endIdx; i++) {
+      const m = moves[i]
+      if (!SIMPLIFIABLE.has(m.kind)) return false
+      if (m.actions && m.actions.length > 0) return false
+      if (m.kind === "DROP") hasDrop = true
+    }
+    const from = moves[startIdx]
+    const to = moves[endIdx]
+    const entry = from.exit
+    const exit = to.exit
+    const distance = Math.hypot(exit[0] - entry[0], exit[2] - entry[2])
+    const samples = Math.max(8, Math.ceil(distance * 4))
+    if (hasDrop) {
+      return dropClear(world, entry, exit)
+    }
+    return segmentClear(world, entry, exit, samples)
+  }
+
+  function mergeSegment (startIdx, endIdx) {
+    const first = moves[startIdx]
+    const last = moves[endIdx]
+    let cost = 0
+    for (let i = startIdx + 1; i <= endIdx; i++) cost += moves[i].cost
+    return {
+      kind: first.kind,
+      entry: first.entry.slice(),
+      exit: last.exit.slice(),
+      cost: Math.round(cost * 1000) / 1000,
+      actions: []
+    }
+  }
+
+  const result = []
+  let i = 0
+  while (i < moves.length) {
+    let farthest = i
+    for (let j = moves.length - 1; j > i; j--) {
+      if (canSimplifyRange(i, j)) {
+        farthest = j
+        break
+      }
+    }
+    if (farthest > i) {
+      result.push(mergeSegment(i, farthest))
+      i = farthest + 1
+    } else {
+      result.push(moves[i])
+      i++
+    }
+  }
+  return result
+}
+
+function reconstruct (node, world) {
   const path = []
   while (node.parent) {
     path.push(node.move)
     node = node.parent
   }
   path.reverse()
-  return path.map((move, index) => {
+
+  // Geometric string-pull: merge consecutive WALK/DIAGONAL_WALK/DROP
+  // into long straight segments before encoding
+  const simplified = stringPull(world, path)
+
+  return simplified.map((move, index) => {
     const encoded = {
       index,
       kind: move.kind,
@@ -1515,7 +1580,7 @@ async function findPath ({
     if (atGoal(current, goal)) {
       return {
         status: "SUCCESS",
-        moves: reconstruct(current),
+        moves: reconstruct(current, world),
         visitedNodes,
         calcTimeMs: performance.now() - startTime
       }
