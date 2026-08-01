@@ -372,7 +372,14 @@ public final class Protocol {
         double horizontal = Math.sqrt(dx * dx + dz * dz);
         int blockDx = Math.abs(Protocol.floor(exit.x) - Protocol.floor(entry.x));
         int blockDz = Math.abs(Protocol.floor(exit.z) - Protocol.floor(entry.z));
-        if (horizontal > 12.0 || Math.abs(dy) > 64.0) {
+        // The string-pull optimizer merges consecutive WALK/DIAGONAL_WALK/ASCEND/DROP
+        // nodes into one long straight segment, so those kinds can span the entire
+        // path length. Precise-launch kinds keep the strict 12.0 plausibility ceiling.
+        boolean mergeable = kind == MovementKind.WALK
+            || kind == MovementKind.DIAGONAL_WALK
+            || kind == MovementKind.ASCEND
+            || kind == MovementKind.DROP;
+        if ((!mergeable && horizontal > 12.0) || Math.abs(dy) > 64.0) {
             throw new ProtocolException("Implausible move geometry at " + index);
         }
         switch (kind) {
