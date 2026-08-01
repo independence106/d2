@@ -35,7 +35,10 @@ public class DropExecutor extends MovementExecutor {
             }
             float turnedYaw = smoothTurnToward(player.rotationYaw, approachYaw, 12f);
             float error = Math.abs(MovementSimulator.wrapDegrees(approachYaw - player.rotationYaw));
-            if (!dropReadyForApproach(player.motionX, player.motionZ)) { lastFrame = holdSneak(turnedYaw); return TickResult.CONTINUE; }
+            // No sneak-brake: findDropAir() is seeded with the bot's live motion and
+            // its air-control feedback controller steers toward the landing target
+            // regardless of launch velocity, so there's no need to bleed off speed
+            // first. Just walk off the edge.
             if (error > 12f) { lastFrame = InputFrame.face(turnedYaw); }
             else { lastFrame = movementFrame(turnedYaw, null, true, 0.0, false, false, false); }
             return TickResult.CONTINUE;
@@ -59,9 +62,4 @@ public class DropExecutor extends MovementExecutor {
 
     @Override
     protected void reset() { super.reset(); dropPlan = null; dropWasAirborne = false; }
-
-    static boolean dropReadyForApproach(double mx, double mz) {
-        if (Double.isNaN(mx) || Double.isInfinite(mx) || Double.isNaN(mz) || Double.isInfinite(mz)) return false;
-        return mx * mx + mz * mz <= 0.0025;
-    }
 }
