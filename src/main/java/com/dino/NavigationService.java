@@ -29,6 +29,7 @@ import com.dino.post.DropDownOpt;
 import com.dino.post.LandStraightAheadOpt;
 import com.dino.post.OptimizationRegistry;
 import com.dino.post.Optimizer;
+import com.dino.post.SimStringPullOpt;
 import com.dino.protocol.Protocol;
 import com.dino.world.WorldStreamer;
 import java.io.File;
@@ -64,6 +65,7 @@ implements PathExecutor.Listener {
     private final PathExecutor executor;
     private final OptimizationRegistry optimizerRegistry;
     private final Optimizer optimizer;
+    private final SimStringPullOpt simStringPullOpt;
     private final AvoidEdgeSet avoidEdges = new AvoidEdgeSet();
     private Mode mode = Mode.IDLE;
     private NavigationProfile profile = NavigationProfile.TRAVERSE;
@@ -111,6 +113,7 @@ implements PathExecutor.Listener {
         this.optimizerRegistry.add(Protocol.MovementKind.DIAGONAL_WALK, new LandStraightAheadOpt(), 100);
         this.optimizerRegistry.add(Protocol.MovementKind.DROP, new DropDownOpt(), 100);
         this.optimizer = new Optimizer(optimizerRegistry);
+        this.simStringPullOpt = new SimStringPullOpt(executor.getSimulator());
     }
 
     public void start() {
@@ -450,6 +453,12 @@ implements PathExecutor.Listener {
         // Run post-optimizers before execution
         optimizer.loadPath(path.moves);
         java.util.List<Protocol.Move> optimizedMoves = optimizer.optimize();
+
+        // Sim-based string-pull: validate/extend segments with real physics
+        if (optimizedMoves != null && !optimizedMoves.isEmpty()) {
+            optimizedMoves = simStringPullOpt.simplify(optimizedMoves,
+                this.minecraft.theWorld, this.minecraft.thePlayer);
+        }
         Protocol.Path optimized = optimizedMoves != null
             ? Protocol.Path.create(path.requestId, path.epoch, path.worldRevision,
                 path.stateSequence, path.start, path.goal, optimizedMoves)

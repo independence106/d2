@@ -173,6 +173,7 @@ public final class PathExecutor {
     }
 
     public boolean isActive() { return path != null; }
+    public MovementSimulator getSimulator() { return simulator; }
     public boolean isAtomicMovementActive() {
         return path != null && currentMove().kind == Protocol.MovementKind.NEO;
     }
