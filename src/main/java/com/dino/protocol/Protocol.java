@@ -377,19 +377,29 @@ public final class Protocol {
         }
         switch (kind) {
             case WALK: {
-                if (!(Math.abs(dy) > 0.6001) && !(horizontal < 0.01) && !(horizontal > 1.75)) break;
+                // String-pull optimizer merges consecutive WALK nodes into long
+                // straight segments (horizontal can be many blocks). The global
+                // 12.0 plausibility ceiling above bounds the upper limit; here we
+                // only enforce the WALK-specific constraint: near-flat vertical.
+                if (Math.abs(dy) <= 0.6001 && horizontal >= 0.01) break;
                 throw new ProtocolException("Invalid WALK geometry at " + index);
             }
             case DIAGONAL_WALK: {
-                if (!(Math.abs(dy) > 0.6001 || dx < 0.01 || dz < 0.01) && !(horizontal > 1.75)) break;
+                // Merged diagonals span multiple blocks horizontally; keep only
+                // the must-be-diagonal (both axes move) and near-flat constraints.
+                if (Math.abs(dy) <= 0.6001 && dx >= 0.01 && dz >= 0.01) break;
                 throw new ProtocolException("Invalid DIAGONAL_WALK geometry at " + index);
             }
             case ASCEND: {
-                if (!(dy < 0.5 || dy > 1.5 || horizontal < 0.01) && !(horizontal > 1.75)) break;
+                // Merged ascents chain step-ups into one segment; keep the
+                // single-step-up vertical constraint (dy in [0.5, 1.5]).
+                if (dy >= 0.5 && dy <= 1.5 && horizontal >= 0.01) break;
                 throw new ProtocolException("Invalid ASCEND geometry at " + index);
             }
             case DROP: {
-                if (!(dy >= 0.0) && !(dy < -24.0) && !(horizontal > 1.75)) break;
+                // Merged drops chain falls into one segment; keep the downward
+                // constraint (dy in (-24, 0)). Horizontal is bounded globally.
+                if (dy < 0.0 && dy > -24.0) break;
                 throw new ProtocolException("Invalid DROP geometry at " + index);
             }
             case GAP_JUMP: {
