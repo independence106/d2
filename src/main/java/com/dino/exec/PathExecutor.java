@@ -376,6 +376,16 @@ public final class PathExecutor {
             case DROP: case STRAIGHT_DOWN: return 45 + Math.min(120, (int)Math.ceil(Math.abs(move.exit.y - move.entry.y) * 10.0));
             case BRIDGE: return 75;
             case TOWER: return 110;
+            // WALK/DIAGONAL_WALK may be merged into long straight segments by the
+            // string-pull optimizer. The flat 55-tick limit was sized for a single
+            // 1-block A* node; scale it by horizontal distance so a merged segment
+            // is allowed the time it actually needs to traverse.
+            case WALK: case DIAGONAL_WALK: {
+                double hDist = Math.sqrt(
+                    (move.exit.x - move.entry.x) * (move.exit.x - move.entry.x)
+                    + (move.exit.z - move.entry.z) * (move.exit.z - move.entry.z));
+                return Math.max(55, (int)Math.ceil(hDist * 14.0));
+            }
             default: return 55;
         }
     }

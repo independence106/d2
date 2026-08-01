@@ -448,7 +448,6 @@ implements PathExecutor.Listener {
         }
         this.gotoNoPathRetries = 0;
         this.activeRequestId = -1L;
-        this.renderedPath = path;
 
         // Run post-optimizers before execution
         optimizer.loadPath(path.moves);
@@ -464,7 +463,12 @@ implements PathExecutor.Listener {
                 path.stateSequence, path.start, path.goal, optimizedMoves)
             : null;
 
-        if (!this.executor.start(optimized != null ? optimized : path, this.expectedOptions)) {
+        // Render the OPTIMIZED path so the ESP reflects what the executor runs,
+        // not the raw A* nodes that were merged by the optimizers.
+        Protocol.Path pathToExecute = optimized != null ? optimized : path;
+        this.renderedPath = pathToExecute;
+
+        if (!this.executor.start(pathToExecute, this.expectedOptions)) {
             this.renderedPath = null;
             this.scheduleStaleReplan("path no longer begins at the player");
         }
