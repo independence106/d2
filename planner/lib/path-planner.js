@@ -433,10 +433,13 @@ function normalCardinalNeighbors (world, current, limits, storage, traversal) {
         ? current.fallDamage
         : 0
       const nextDamage = accumulatedDamage + predictedFallDamage(drop)
+      // Drops are intentionally cheap: flat cost regardless of fall distance,
+      // and no fall-damage budget gate (no fall damage constraint). This makes
+      // the planner prefer dropping over walking around a lip. nextFallDamage is
+      // still tracked for consistency but no longer prunes moves.
       if (drop > limits.maxDrop + 1e-7 ||
-          nextDamage > traversal.fallDamageBudget ||
           !dropClear(world, entry, exit)) continue
-      const move = makeMove("DROP", current, x, y, z, 2.5 + fallCost(drop))
+      const move = makeMove("DROP", current, x, y, z, 1.0)
       move.nextFallDamage = nextDamage
       storage.push(move)
     } else {

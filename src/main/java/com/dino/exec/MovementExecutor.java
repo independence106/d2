@@ -71,8 +71,12 @@ public abstract class MovementExecutor {
     protected int stuckTickLimit = 80;
 
     // ── Turn constants ─────────────────────────────────────────────
-
-    protected static final float MAX_YAW_RATE = 22.0f;
+    // Walk/steering yaw rate. Cranked to 45°/tick for snappier navigation.
+    // NOTE: precise-launch executors (Jump 16f, Bridge/Drop/Neo 12f) keep their
+    // own slower hardcoded rates so they can zero in on the exact launch yaw;
+    // the jump/neo sims assume an already-aligned heading and would misfire if
+    // the alignment turn over-shot in 45° steps.
+    protected static final float MAX_YAW_RATE = 45.0f;
     protected static final float MAX_PITCH_RATE = 10.0f;
 
     // ── Constructor ────────────────────────────────────────────────
