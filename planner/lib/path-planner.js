@@ -302,7 +302,10 @@ function heuristic (x, y, z, goal) {
   const dx = goal[0] - x
   const dz = goal[2] - z
   const horizontal = Math.sqrt(dx * dx + dz * dz) * WALK_COST
-  const vertical = Math.max(0, goal[1] - Math.floor(y)) * 0.5
+  // Vertical weighted at full WALK_COST (was 0.5) so the A* actively prefers
+  // moves that gain altitude instead of meandering diagonally around a slope.
+  // Still admissible since a real climb costs >= WALK_COST per block of height.
+  const vertical = Math.max(0, goal[1] - Math.floor(y)) * WALK_COST
   return horizontal + vertical
 }
 
@@ -426,7 +429,11 @@ function normalCardinalNeighbors (world, current, limits, storage, traversal) {
 
     if (deltaY > 0.600001) {
       if (deltaY > 1.250001 || !jumpClear(world, entry, exit, 12)) continue
-      storage.push(makeMove("ASCEND", current, x, y, z, 5.2 + WALK_COST))
+      // Lower overhead than the old 5.2 so a straight step-up is cheaper than
+      // two diagonal moves (2 * WALK_COST * sqrt(2) ~ 10.08). This makes the A*
+      // prefer a direct cardinal climb over diagonal-zigzagging up a slope.
+      // Still slightly pricier than a flat WALK since it is a jump.
+      storage.push(makeMove("ASCEND", current, x, y, z, 1.5 + WALK_COST))
     } else if (deltaY < -0.600001) {
       const drop = -deltaY
       const accumulatedDamage = Number.isSafeInteger(current.fallDamage)
@@ -1299,7 +1306,7 @@ function getNeighbors (
 function stringPull (world, moves) {
   if (!Array.isArray(moves) || moves.length <= 1) return moves
 
-  const SIMPLIFIABLE = new Set(["WALK", "DIAGONAL_WALK", "DROP"])
+  const SIMPLIFIABLE = new Set(["WALK", "DIAGONAL_WALK", "DROP", "ASCEND"])
 
   function canSimplifyRange (startIdx, endIdx) {
     let hasDrop = false

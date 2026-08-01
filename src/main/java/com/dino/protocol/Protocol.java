@@ -399,9 +399,11 @@ public final class Protocol {
                 throw new ProtocolException("Invalid DIAGONAL_WALK geometry at " + index);
             }
             case ASCEND: {
-                // Merged ascents chain step-ups into one segment; keep the
-                // single-step-up vertical constraint (dy in [0.5, 1.5]).
-                if (dy >= 0.5 && dy <= 1.5 && horizontal >= 0.01) break;
+                // Merged ascents chain many single-step-ups into one segment, so
+                // net dy can be several blocks. Allow any upward climb (dy > 0)
+                // up to a 45-degree slope (dy <= horizontal); the global 64.0 dy
+                // ceiling guards the absurd case.
+                if (dy > 0.0 && dy <= horizontal) break;
                 throw new ProtocolException("Invalid ASCEND geometry at " + index);
             }
             case DROP: {
