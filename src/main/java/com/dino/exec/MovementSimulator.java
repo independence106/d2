@@ -237,8 +237,6 @@ public final class MovementSimulator {
         }
         float yaw = player.rotationYaw;
         boolean nextIsPrecise = next != null && MovementSimulator.isPreciseLaunchKind(next.kind);
-        int targetBlockX = MovementSimulator.floor(current.exit.x);
-        int targetBlockZ = MovementSimulator.floor(current.exit.z);
         SimState state = initial.copy();
         boolean jumped = false;
         boolean airborne = false;
@@ -251,9 +249,8 @@ public final class MovementSimulator {
             state = result.state;
             airborne |= jumped && !state.onGround;
             if (jumped && airborne && state.onGround) {
-                if (MovementSimulator.floor(state.x()) != targetBlockX || MovementSimulator.floor(state.z()) != targetBlockZ) {
-                    return false;
-                }
+                // Don't require landing in a specific block — just require a safe landing
+                // (no collision, on ground). The PathExecutor's arrival check handles advancing.
                 if (nextIsPrecise && state.vx * state.vx + state.vz * state.vz > SPRINT_JUMP_PRECISE_SPEED_SQUARED) {
                     return false;
                 }
