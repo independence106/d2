@@ -1,0 +1,15 @@
+{
+  "name": "dinopath-lite-planner",
+  "version": "0.2.17",
+  "private": true,
+  "description": "Dependency-free local A* planner for DinoPath Lite",
+  "main": "planner.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node planner.js",
+    "test": "node --test test/*.test.js",
+    "generate:state-data": "node scripts/generate-state-table.js"
+  }
+}

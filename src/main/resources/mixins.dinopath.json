@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.7.11",
+  "package": "com.dino.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "refmap": "mixins.dinopath.refmap.json",
+  "client": [
+    "NetHandlerPlayClientMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

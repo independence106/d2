@@ -1,0 +1,29 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Forge / Minecraft runtime
+run/
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.eclipse/
+.classpath
+.project
+.settings/
+
+# Node (planner)
+planner/node_modules/
+planner/package-lock.json
+planner/npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
