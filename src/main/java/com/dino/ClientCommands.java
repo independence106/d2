@@ -26,6 +26,7 @@ import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommand;
 import net.minecraft.command.ICommandSender;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.BlockPos;
 import net.minecraftforge.client.ClientCommandHandler;
@@ -157,11 +158,29 @@ final class ClientCommands {
         }
 
         public String getCommandUsage(ICommandSender sender) {
-            return "/goto <x> <y> <z>";
+            return "/goto <x> <y> <z>  or  /goto <entity>";
         }
 
         public void processCommand(ICommandSender sender, String[] arguments) throws CommandException {
-            if (arguments.length != 3 || Minecraft.getMinecraft().thePlayer == null) {
+            if (Minecraft.getMinecraft().thePlayer == null) return;
+            // /goto <entity> — single arg that isn't a coordinate. Matches any
+            // loaded entity (players, mobs, items) by name (case-insensitive).
+            if (arguments.length == 1) {
+                Entity target = GoToCommand.findEntityByName(arguments[0]);
+                if (target == null) {
+                    DinoPathMod.message("No entity named \"" + arguments[0] + "\" in the loaded world.");
+                    return;
+                }
+                EntityPlayerSP self = Minecraft.getMinecraft().thePlayer;
+                int x = ClientCommands.floor(target.posX);
+                int y = ClientCommands.floor(target.posY);
+                int z = ClientCommands.floor(target.posZ);
+                DinoPathMod.message("Going to " + target.getName() + " at " + x + " " + y + " " + z + ".");
+                this.navigation.goTo(x, y, z);
+                return;
+            }
+            // /goto <x> <y> <z>
+            if (arguments.length != 3) {
                 DinoPathMod.message("Usage: " + this.getCommandUsage(sender));
                 return;
             }
@@ -175,6 +194,38 @@ final class ClientCommands {
             catch (NumberFormatException error) {
                 DinoPathMod.message("Coordinates must be integers or ~relative integers.");
             }
+        }
+
+        public List<String> addTabCompletionOptions(ICommandSender sender, String[] arguments, BlockPos position) {
+            if (arguments.length != 1 || Minecraft.getMinecraft().theWorld == null) {
+                return Collections.emptyList();
+            }
+            // Tab-complete entity names for /goto <entity>
+            ArrayList<String> names = new ArrayList<String>();
+            for (Object value : Minecraft.getMinecraft().theWorld.loadedEntityList) {
+                Entity entity = (Entity)value;
+                if (entity == Minecraft.getMinecraft().thePlayer) continue;
+                String name = entity.getName();
+                if (name != null && !name.isEmpty()) names.add(name);
+            }
+            return GoToCommand.getListOfStringsMatchingLastWord((String[])arguments, (String[])names.toArray(new String[names.size()]));
+        }
+
+        /** Finds a loaded entity by name (case-insensitive), preferring exact matches. */
+        private static Entity findEntityByName(String name) {
+            if (Minecraft.getMinecraft().theWorld == null) return null;
+            Entity best = null;
+            for (Object value : Minecraft.getMinecraft().theWorld.loadedEntityList) {
+                Entity entity = (Entity)value;
+                if (entity == Minecraft.getMinecraft().thePlayer) continue;
+                String entityName = entity.getName();
+                if (entityName == null) continue;
+                if (entityName.equalsIgnoreCase(name)) return entity;       // exact match wins
+                if (best == null && entityName.toLowerCase().contains(name.toLowerCase())) {
+                    best = entity;                                          // partial fallback
+                }
+            }
+            return best;
         }
 
         private static int coordinate(String value, double base) {
