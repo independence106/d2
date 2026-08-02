@@ -25,8 +25,6 @@ import com.dino.bridge.PlannerProcess;
 import com.dino.exec.ClientInput;
 import com.dino.exec.PathExecutor;
 import com.dino.interaction.ServerBlockAckTracker;
-import com.dino.post.DropDownOpt;
-import com.dino.post.LandStraightAheadOpt;
 import com.dino.post.OptimizationRegistry;
 import com.dino.post.Optimizer;
 import com.dino.post.SimStringPullOpt;
@@ -107,11 +105,15 @@ implements PathExecutor.Listener {
         ClientInput input = new ClientInput(minecraft);
         this.executor = new PathExecutor(minecraft, input, this);
 
-        // Post-optimizer system: merges consecutive same-level moves
+        // Post-optimizer system. NOTE: LandStraightAheadOpt and DropDownOpt were
+        // removed — they merged WALK/DIAGONAL/DROP nodes with NO clearance check,
+        // re-merging segments the brain's stringPull had deliberately split at
+        // obstacles (proven by diag logs: a 27-block merge straight through a
+        // wall). The brain's stringPull now does clearance-aware geometric merging,
+        // and SimStringPullOpt validates with physics, so the registry-based
+        // optimizers are redundant and unsafe. The registry is kept empty for now;
+        // if a future optimizer needs adding, give it a clearance/sim check.
         this.optimizerRegistry = new OptimizationRegistry();
-        this.optimizerRegistry.add(Protocol.MovementKind.WALK, new LandStraightAheadOpt(), 100);
-        this.optimizerRegistry.add(Protocol.MovementKind.DIAGONAL_WALK, new LandStraightAheadOpt(), 100);
-        this.optimizerRegistry.add(Protocol.MovementKind.DROP, new DropDownOpt(), 100);
         this.optimizer = new Optimizer(optimizerRegistry);
         this.simStringPullOpt = new SimStringPullOpt(executor.getSimulator());
     }
