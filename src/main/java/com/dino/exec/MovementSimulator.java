@@ -346,8 +346,7 @@ public final class MovementSimulator {
      * of stopping to pivot (which breaks sprint in 1.8.9).
      */
     public boolean simForwardThroughYaws(WorldClient world, EntityPlayerSP player,
-                                         float[] yawSchedule,
-                                         double targetX, double targetY, double targetZ) {
+                                         float[] yawSchedule) {
         if (world == null || player == null || yawSchedule == null || yawSchedule.length == 0
             || this.unsupportedPhysicsReason(player) != null) {
             return false;
@@ -356,6 +355,10 @@ public final class MovementSimulator {
         SimState state = new SimState(player.getEntityBoundingBox(),
             player.motionX, player.motionY, player.motionZ, player.onGround);
         if (!MovementSimulator.validState(state)) return false;
+        // Must start grounded (matches sibling sims sprintJumpLandsClean:267,
+        // anticipationTrajectoryClear:406). An airborne start would model a
+        // ballistic arc the executor can't actually act on.
+        if (!state.onGround) return false;
 
         int limit = Math.min(MAX_SIMULATION_TICKS, yawSchedule.length);
         for (int tick = 0; tick < limit; tick++) {
@@ -367,14 +370,13 @@ public final class MovementSimulator {
                 new SimulationInput(yaw, 1.0, 0.0, true, false, false));
             if (!result.valid || result.state.collidedHorizontally) return false;
             state = result.state;
-
-            double dy = Math.abs(state.y() - targetY);
-            if (MovementSimulator.floor(state.x()) == MovementSimulator.floor(targetX)
-                && MovementSimulator.floor(state.z()) == MovementSimulator.floor(targetZ)
-                && dy < 0.5 && state.onGround)
-                return true;
+            // Collision-only validation: do NOT early-return on reaching the
+            // target cell. A transient arc can pass THROUGH the exit cell while
+            // still drifting into a wall the next tick. The executor's own
+            // monitorProgress handles live arrival; this sim only guarantees the
+            // forward+sprint run is collision-free across the whole schedule.
         }
-        return false;
+        return true;
     }
 
     static boolean isPreciseLaunchKind(Protocol.MovementKind kind) {

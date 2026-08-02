@@ -61,7 +61,7 @@ public class WalkExecutor extends MovementExecutor {
             // trajectory is collision-free. Fall back to face-only if it would hit a
             // wall or drift off. The sim is decoupled (takes a yaw schedule), so the
             // rotation system can be swapped later without touching it.
-            if (w != null && mayHoldSprintThroughTurn(w, player, targetYaw, move.exit)) {
+            if (w != null && mayHoldSprintThroughTurn(w, player, targetYaw)) {
                 lastFrame = movementFrame(turnedYaw, null, true, 0.0, false, true, false);
                 return monitorProgress(move.exit);
             }
@@ -84,23 +84,30 @@ public class WalkExecutor extends MovementExecutor {
     /**
      * Builds the yaw schedule the bot WOULD follow turning toward targetYaw at
      * MAX_YAW_RATE, then asks the decoupled sim whether holding forward+sprint
-     * through that schedule reaches the exit without collision. This is the ONE
-     * place that knows the rotation algorithm; swap smoothTurnToward for a
-     * different system here and the sim stays unchanged.
+     * through that schedule is collision-free. This is the ONE place that knows
+     * the rotation algorithm; swap smoothTurnToward for a different system here
+     * and the sim stays unchanged.
      */
     private boolean mayHoldSprintThroughTurn(WorldClient world, EntityPlayerSP player,
-                                             float targetYaw, Protocol.Vec exit) {
-        // Model the rotation the bot will actually take: cap each tick at
-        // MAX_YAW_RATE toward the target until aligned, then hold heading.
-        java.util.List<Float> schedule = new java.util.ArrayList<>();
+                                             float targetYaw) {
+        float wrappedDelta = MovementSimulator.wrapDegrees(targetYaw - player.rotationYaw);
+        float absDelta = Math.abs(wrappedDelta);
+        // Too sharp to run through safely — a >135° swing drives the bot backward
+        // / off ledges during the turn. Fall back to face-only pivot.
+        if (absDelta > 135.0f) return false;
+        // Schedule length = ticks to align + 2 buffer. Bounds the over-approximation
+        // (the bot exits the turn branch once aligned) and avoids a wasteful 32-tick
+        // sim for small turns. Capped at MAX_SIM_TICKS as a hard ceiling.
+        int ticks = (int)Math.ceil(absDelta / MAX_YAW_RATE) + 2;
+        if (ticks > MAX_SIM_TICKS) ticks = MAX_SIM_TICKS;
+        // Model the rotation: cap each tick at MAX_YAW_RATE toward target.
+        float[] yaws = new float[ticks];
         float simYaw = player.rotationYaw;
-        for (int i = 0; i < MAX_SIM_TICKS; i++) {
+        for (int i = 0; i < ticks; i++) {
             simYaw = smoothTurnToward(simYaw, targetYaw, MAX_YAW_RATE);
-            schedule.add(simYaw);
+            yaws[i] = simYaw;
         }
-        float[] yaws = new float[schedule.size()];
-        for (int i = 0; i < yaws.length; i++) yaws[i] = schedule.get(i);
-        return simulator.simForwardThroughYaws(world, player, yaws, exit.x, exit.y, exit.z);
+        return simulator.simForwardThroughYaws(world, player, yaws);
     }
 
     /**
