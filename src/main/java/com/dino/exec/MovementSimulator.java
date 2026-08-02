@@ -200,10 +200,12 @@ public final class MovementSimulator {
      *  - The simulated jump returns to ground within {@value #MAX_SIMULATION_TICKS} ticks.
      *  - The landing stays within the current move's exit block (the bot does not
      *    overshoot into a different cell).
-     *  - If the next move is a precise-launch kind (ASCEND/GAP_JUMP/PARKOUR_DIAGONAL/
-     *    NEO/DROP/STRAIGHT_DOWN), the residual horizontal speed at landing must be
-     *    below {@code SPRINT_JUMP_PRECISE_SPEED_SQUARED} so it won't poison the next
-     *    executor's launch state.
+     *  - If the next move is a precise-launch kind that needs a settled entry
+     *    (ASCEND/GAP_JUMP/PARKOUR_DIAGONAL/NEO/STRAIGHT_DOWN), the residual
+     *    horizontal speed at landing must be below
+     *    {@code SPRINT_JUMP_PRECISE_SPEED_SQUARED} so it won't poison the next
+     *    executor's launch state. DROP is exempt — its live-steering executor
+     *    handles any incoming speed.
      *
      * Returns false on any unsupported physics state or sim failure, so the caller
      * falls back to walking that tick.
@@ -218,7 +220,14 @@ public final class MovementSimulator {
             return false;
         }
         float yaw = player.rotationYaw;
-        boolean nextIsPrecise = next != null && MovementSimulator.isPreciseLaunchKind(next.kind);
+        // The residual-speed gate protects precise-launch next moves that depend on a
+        // near-settled entry (ASCEND/GAP_JUMP/PARKOUR_DIAGONAL/NEO/STRAIGHT_DOWN read
+        // live motion for their launch). DROP is EXEMPT — its live-steering executor
+        // handles any incoming speed via velocity-lead aiming, so a WALK before a DROP
+        // can sprint-jump freely right up to the edge.
+        boolean nextNeedsSettledEntry = next != null
+            && MovementSimulator.isPreciseLaunchKind(next.kind)
+            && next.kind != Protocol.MovementKind.DROP;
         SimState state = initial.copy();
         boolean jumped = false;
         boolean airborne = false;
@@ -233,7 +242,7 @@ public final class MovementSimulator {
             if (jumped && airborne && state.onGround) {
                 // Don't require landing in a specific block — just require a safe landing
                 // (no collision, on ground). The PathExecutor's arrival check handles advancing.
-                if (nextIsPrecise && state.vx * state.vx + state.vz * state.vz > SPRINT_JUMP_PRECISE_SPEED_SQUARED) {
+                if (nextNeedsSettledEntry && state.vx * state.vx + state.vz * state.vz > SPRINT_JUMP_PRECISE_SPEED_SQUARED) {
                     return false;
                 }
                 return true;
