@@ -83,8 +83,52 @@ public class WalkExecutor extends MovementExecutor {
             && hasHeadroom(player)
             && !nearPreciseLaunchBoundary(player, move, nextMove);
         boolean jump = wantJump && (w == null || simulator.sprintJumpLandsClean(w, player, move, nextMove));
+
+        // Predictive step-jump: jump to clear terrain the merged segment crosses but
+        // that the bot can't auto-step (step-assist is only 0.6; a 1-block step needs
+        // a jump). This mirrors what simWalkSegment assumes when it validates a merge:
+        // jump when below the target Y (net uphill) OR when blocked by a step ahead.
+        // Without this, a merged segment with a mid-step causes the bot to grind into
+        // the wall and stall ("made no progress").
+        if (!jump && player.onGround && w != null && hasHeadroom(player)) {
+            // Case 1: net uphill — the target is above us (simWalkSegment jumps here).
+            boolean belowTarget = player.getEntityBoundingBox().minY < move.exit.y - 0.1;
+            // Case 2: blocked ahead — a solid block at feet-level in our heading that
+            // step-assist can't clear (a full 1-block step-up mid-segment).
+            boolean stepAhead = isStepAhead(w, player, turnedYaw);
+            if ((belowTarget || stepAhead) && distSq > 0.5) {
+                jump = true;
+            }
+        }
+
         lastFrame = movementFrame(turnedYaw, null, true, 0.0, jump, sprint, false);
         return monitorProgress(move.exit);
+    }
+
+    /**
+     * Detects a solid block at feet-level ahead of the bot that step-assist (0.6)
+     * can't clear — i.e., a full 1-block step-up that needs a jump. Checks the block
+     * one cell ahead in the bot's facing direction, at the bot's feet + 1 level.
+     */
+    private boolean isStepAhead(net.minecraft.client.multiplayer.WorldClient world,
+                                EntityPlayerSP player, float yaw) {
+        // Compute the cell one block ahead in the yaw direction.
+        double rad = Math.toRadians(yaw);
+        double aheadX = player.posX - Math.sin(rad) * 1.0;
+        double aheadZ = player.posZ + Math.cos(rad) * 1.0;
+        int bx = net.minecraft.util.MathHelper.floor_double(aheadX);
+        int bz = net.minecraft.util.MathHelper.floor_double(aheadZ);
+        int by = net.minecraft.util.MathHelper.floor_double(player.getEntityBoundingBox().minY);
+        // The block at feet level ahead — if it's solid (and the one above it is air),
+        // it's a step-up that needs a jump.
+        net.minecraft.util.BlockPos pos = new net.minecraft.util.BlockPos(bx, by, bz);
+        net.minecraft.block.state.IBlockState state = world.getBlockState(pos);
+        net.minecraft.block.Block block = state.getBlock();
+        if (block == null || block == net.minecraft.init.Blocks.air) return false;
+        // Check it's actually a step (solid below, air above for headroom).
+        net.minecraft.util.BlockPos above = new net.minecraft.util.BlockPos(bx, by + 1, bz);
+        return block.getCollisionBoundingBox(world, pos, state) != null
+            && world.getBlockState(above).getBlock() == net.minecraft.init.Blocks.air;
     }
 
     /**
