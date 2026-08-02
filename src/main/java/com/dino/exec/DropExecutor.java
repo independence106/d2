@@ -33,14 +33,35 @@ public class DropExecutor extends MovementExecutor {
                 if (groundedInTargetBlock(player, move.exit)) { lastFrame = InputFrame.IDLE; return TickResult.COMPLETE; }
                 lastFrame = InputFrame.IDLE; return TickResult.ERROR_CANCEL;
             }
+
             float turnedYaw = smoothTurnToward(player.rotationYaw, approachYaw, 12f);
             float error = Math.abs(MovementSimulator.wrapDegrees(approachYaw - player.rotationYaw));
-            // No sneak-brake: findDropAir() is seeded with the bot's live motion and
-            // its air-control feedback controller steers toward the landing target
-            // regardless of launch velocity, so there's no need to bleed off speed
-            // first. Just walk off the edge.
-            if (error > 12f) { lastFrame = InputFrame.face(turnedYaw); }
-            else { lastFrame = movementFrame(turnedYaw, null, true, 0.0, false, false, false); }
+
+            // Not yet aligned: just turn toward the launch heading.
+            if (error > 12f) { lastFrame = InputFrame.face(turnedYaw); return TickResult.CONTINUE; }
+
+            // Aligned. Probe both launches from the live ground state and pick
+            // the first the sim confirms lands. Jump-first (per design): the sim
+            // is the arbiter, so a landing plan must exist before we leave the edge.
+            MovementSimulator.DropPlan jumpPlan = simulator.probeDropLaunch(w, player, move, true);
+            if (jumpPlan != null) {
+                dropPlan = jumpPlan;
+                planTicks = 0;
+                lastFrame = movementFrame(turnedYaw, null, true, 0.0, true, false, false);
+                return TickResult.CONTINUE;
+            }
+            MovementSimulator.DropPlan walkPlan = simulator.probeDropLaunch(w, player, move, false);
+            if (walkPlan != null) {
+                dropPlan = walkPlan;
+                planTicks = 0;
+                lastFrame = movementFrame(turnedYaw, null, true, 0.0, false, false, false);
+                return TickResult.CONTINUE;
+            }
+
+            // Neither launch lands from the current speed: approaching too fast.
+            // Coast this tick (no forward, no sprint, NO sneak) to bleed speed,
+            // then re-probe next tick.
+            lastFrame = InputFrame.face(turnedYaw);
             return TickResult.CONTINUE;
         }
 

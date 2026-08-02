@@ -96,6 +96,32 @@ public final class MovementSimulator {
         return best;
     }
 
+    /**
+     * Probes a drop launch from the player's live ground state. Steps one tick
+     * with the chosen launch (jump=true applies the 0.42 upward impulse;
+     * jump=false walks off), then checks whether findDropAir can land the
+     * resulting fall. Returns the landing plan if the sim confirms a clean
+     * landing, else null. Used by DropExecutor to pick jump-first/walk-fallback
+     * before leaving the edge.
+     */
+    public DropPlan probeDropLaunch(WorldClient world, EntityPlayerSP player,
+                                    Protocol.Move move, boolean jump) {
+        if (world == null || player == null || move == null
+            || !player.onGround || this.unsupportedPhysicsReason(player) != null) {
+            return null;
+        }
+        CollisionAccess collisions = new WorldCollisionAccess(world, player);
+        SimState ground = new SimState(player.getEntityBoundingBox(),
+            player.motionX, player.motionY, player.motionZ, player.onGround);
+        if (!MovementSimulator.validState(ground)) return null;
+        float yaw = MovementSimulator.yawTo(player.posX, player.posZ, move.exit.x, move.exit.z);
+        StepResult launchStep = this.step(collisions, ground,
+            new SimulationInput(yaw, 1.0, 0.0, false, jump, false));
+        if (!launchStep.valid || launchStep.state.collidedHorizontally) return null;
+        if (launchStep.state.onGround) return null; // didn't leave the ground this tick
+        return this.findDropAir(collisions, launchStep.state, move.entry, move.exit);
+    }
+
     private DropCandidate simulateDropFeedback(CollisionAccess collisions, SimState initial, Protocol.Vec target, float yaw, double positionGain, double velocityGain, double deadband) {
         SimState state = initial.copy();
         double[] forwardSchedule = new double[120];
