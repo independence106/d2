@@ -330,55 +330,6 @@ public final class MovementSimulator {
         return false;
     }
 
-    /**
-     * Decoupled forward-through-turn sim. Simulates the bot holding forward+sprint
-     * while rotating, where the per-tick yaw is provided by the caller's
-     * {@code yawSchedule} (e.g. produced by smoothTurnToward, OpenMyau's
-     * RotationManager, or any future rotation system). Returns true if the bot
-     * reaches the target cell without a horizontal collision.
-     *
-     * This sim is rotation-AGNOSTIC: it does not know HOW the bot turns, only the
-     * resulting yaw each tick. Swapping the rotation system later only changes
-     * the yaw schedule the executor hands in; this method is untouched.
-     *
-     * Used by WalkExecutor to decide whether the bot can hold forward+sprint
-     * through a turn (preserving sprint so sprint-jump stays available) instead
-     * of stopping to pivot (which breaks sprint in 1.8.9).
-     */
-    public boolean simForwardThroughYaws(WorldClient world, EntityPlayerSP player,
-                                         float[] yawSchedule) {
-        if (world == null || player == null || yawSchedule == null || yawSchedule.length == 0
-            || this.unsupportedPhysicsReason(player) != null) {
-            return false;
-        }
-        WorldCollisionAccess collisions = new WorldCollisionAccess(world, player);
-        SimState state = new SimState(player.getEntityBoundingBox(),
-            player.motionX, player.motionY, player.motionZ, player.onGround);
-        if (!MovementSimulator.validState(state)) return false;
-        // Must start grounded (matches sibling sims sprintJumpLandsClean:267,
-        // anticipationTrajectoryClear:406). An airborne start would model a
-        // ballistic arc the executor can't actually act on.
-        if (!state.onGround) return false;
-
-        int limit = Math.min(MAX_SIMULATION_TICKS, yawSchedule.length);
-        for (int tick = 0; tick < limit; tick++) {
-            float yaw = yawSchedule[tick];
-            // Hold forward+sprint, no jump — this models a run-through-the-turn.
-            // Sprint-jump eligibility during/after the turn is decided separately
-            // by the executor; here we only verify the run is collision-free.
-            StepResult result = this.step(collisions, state,
-                new SimulationInput(yaw, 1.0, 0.0, true, false, false));
-            if (!result.valid || result.state.collidedHorizontally) return false;
-            state = result.state;
-            // Collision-only validation: do NOT early-return on reaching the
-            // target cell. A transient arc can pass THROUGH the exit cell while
-            // still drifting into a wall the next tick. The executor's own
-            // monitorProgress handles live arrival; this sim only guarantees the
-            // forward+sprint run is collision-free across the whole schedule.
-        }
-        return true;
-    }
-
     static boolean isPreciseLaunchKind(Protocol.MovementKind kind) {
         switch (kind) {
             case ASCEND: case GAP_JUMP: case PARKOUR_DIAGONAL:
