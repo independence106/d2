@@ -110,7 +110,24 @@ public class SimStringPullOpt {
         }
         if (first.actions != null) allActions.addAll(first.actions);
         if (allActions.isEmpty()) allActions = null;
-        return Protocol.Move.create(first.kind,
+        // Choose the merged kind by the OVERALL slope, not the first node's kind.
+        // Matches the brain's stringPull mergeSegment logic: a shallow descent is
+        // walkable (WALK/DIAGONAL_WALK) so the bot sprint-jumps down it; a steep
+        // descent is a real drop (DROP) for the live-steering executor.
+        double horiz = Math.sqrt(
+            (last.exit.x - first.entry.x) * (last.exit.x - first.entry.x)
+            + (last.exit.z - first.entry.z) * (last.exit.z - first.entry.z));
+        double vert = last.exit.y - first.entry.y;
+        Protocol.MovementKind kind = first.kind;
+        if (vert < -0.6 && Math.abs(vert) > horiz) {
+            kind = Protocol.MovementKind.DROP;
+        } else if (vert >= -0.6) {
+            double dx = Math.abs(last.exit.x - first.entry.x);
+            double dz = Math.abs(last.exit.z - first.entry.z);
+            kind = (dx > 0.1 && dz > 0.1) ? Protocol.MovementKind.DIAGONAL_WALK
+                                          : Protocol.MovementKind.WALK;
+        }
+        return Protocol.Move.create(kind,
             new Protocol.Vec(first.entry.x, first.entry.y, first.entry.z),
             new Protocol.Vec(last.exit.x, last.exit.y, last.exit.z),
             summedCost, allActions, first.side);

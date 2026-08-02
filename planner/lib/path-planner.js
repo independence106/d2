@@ -1321,8 +1321,15 @@ function stringPull (world, moves) {
     const entry = from.exit
     const exit = to.exit
     const distance = Math.hypot(exit[0] - entry[0], exit[2] - entry[2])
+    const vert = exit[1] - entry[1]
     const samples = Math.max(8, Math.ceil(distance * 4))
-    if (hasDrop) {
+    // If the range contains drops but the OVERALL slope is shallow (net drop is
+    // small relative to horizontal), validate as a walkable segment (segmentClear
+    // samples a straight line at body height — handles slopes/steps). Only use
+    // dropClear (fall-arc model) when the net descent is steep enough to be a
+    // real fall (more vertical than horizontal, or nearly so). This lets
+    // WALK+DROP+WALK over a gentle hill merge into one sprint-jump segment.
+    if (hasDrop && vert < -0.6 && Math.abs(vert) > distance * 0.5) {
       return dropClear(world, entry, exit)
     }
     return segmentClear(world, entry, exit, samples)
@@ -1333,8 +1340,26 @@ function stringPull (world, moves) {
     const last = moves[endIdx]
     let cost = 0
     for (let i = startIdx + 1; i <= endIdx; i++) cost += moves[i].cost
+    // Choose the merged kind by the OVERALL slope, not the first node's kind.
+    // A shallow descent (|vert| <= horizontal) is walkable — classify as WALK or
+    // DIAGONAL_WALK so the bot sprint-jumps down it and so it can merge with
+    // adjacent walk segments. A steep descent (|vert| > horizontal) is a real
+    // drop — classify as DROP for the live-steering executor.
+    const entry = first.entry
+    const exit = last.exit
+    const horiz = Math.hypot(exit[0] - entry[0], exit[2] - entry[2])
+    const vert = exit[1] - entry[1]
+    let kind = first.kind
+    if (vert < -0.6 && Math.abs(vert) > horiz) {
+      kind = "DROP"
+    } else if (vert >= -0.6) {
+      // Shallow or flat: WALK if cardinal, DIAGONAL_WALK if both axes move.
+      const dx = Math.abs(exit[0] - entry[0])
+      const dz = Math.abs(exit[2] - entry[2])
+      kind = (dx > 0.1 && dz > 0.1) ? "DIAGONAL_WALK" : "WALK"
+    }
     return {
-      kind: first.kind,
+      kind,
       entry: first.entry.slice(),
       exit: last.exit.slice(),
       cost: Math.round(cost * 1000) / 1000,
