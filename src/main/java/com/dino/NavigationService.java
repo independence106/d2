@@ -451,14 +451,32 @@ implements PathExecutor.Listener {
         this.gotoNoPathRetries = 0;
         this.activeRequestId = -1L;
 
+        // [DIAG] log the raw brain-emitted path (before any optimization)
+        DinoPathMod.message("[diag] RAW brain path (" + path.moves.size() + " moves):");
+        for (int di = 0; di < path.moves.size(); di++) {
+            Protocol.Move dm = path.moves.get(di);
+            DinoPathMod.message("[diag]   raw[" + di + "] " + dm.kind
+                + " e=(" + fmt(dm.entry.x) + "," + fmt(dm.entry.y) + "," + fmt(dm.entry.z) + ")"
+                + " x=(" + fmt(dm.exit.x) + "," + fmt(dm.exit.y) + "," + fmt(dm.exit.z) + ")");
+        }
+
         // Run post-optimizers before execution
         optimizer.loadPath(path.moves);
         java.util.List<Protocol.Move> optimizedMoves = optimizer.optimize();
 
-        // Sim-based string-pull: validate/extend segments with real physics
+        // [DIAG] log the sim-optimized path
         if (optimizedMoves != null && !optimizedMoves.isEmpty()) {
             optimizedMoves = simStringPullOpt.simplify(optimizedMoves,
                 this.minecraft.theWorld, this.minecraft.thePlayer);
+        }
+        if (optimizedMoves != null) {
+            DinoPathMod.message("[diag] SIM-opt path (" + optimizedMoves.size() + " moves):");
+            for (int di = 0; di < optimizedMoves.size(); di++) {
+                Protocol.Move dm = optimizedMoves.get(di);
+                DinoPathMod.message("[diag]   sim[" + di + "] " + dm.kind
+                    + " e=(" + fmt(dm.entry.x) + "," + fmt(dm.entry.y) + "," + fmt(dm.entry.z) + ")"
+                    + " x=(" + fmt(dm.exit.x) + "," + fmt(dm.exit.y) + "," + fmt(dm.exit.z) + ")");
+            }
         }
         Protocol.Path optimized = optimizedMoves != null
             ? Protocol.Path.create(path.requestId, path.epoch, path.worldRevision,
@@ -1050,6 +1068,11 @@ implements PathExecutor.Listener {
         GOTO,
         FOLLOW;
 
+    }
+
+    /** [DIAG] format a coordinate to 1 decimal for compact path logging. */
+    private static String fmt(double v) {
+        return String.format(java.util.Locale.ROOT, "%.1f", v);
     }
 }
 

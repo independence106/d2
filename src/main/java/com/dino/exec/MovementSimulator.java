@@ -66,61 +66,11 @@ public final class MovementSimulator {
         return this.findJump(new WorldCollisionAccess(world, player), new SimState(player.getEntityBoundingBox(), player.motionX, player.motionY, player.motionZ, player.onGround), move.exit, move.kind);
     }
 
-    public DropPlan findDropAir(WorldClient world, EntityPlayerSP player, Protocol.Move move) {
-        if (world == null || player == null || move == null || move.kind != Protocol.MovementKind.DROP || player.onGround || this.unsupportedPhysicsReason(player) != null) {
-            return null;
-        }
-        return this.findDropAir(new WorldCollisionAccess(world, player), new SimState(player.getEntityBoundingBox(), player.motionX, player.motionY, player.motionZ, false), move.entry, move.exit);
-    }
-
-    DropPlan findDropAir(CollisionAccess collisions, SimState initial, Protocol.Vec entry, Protocol.Vec target) {
-        if (collisions == null || !MovementSimulator.validState(initial) || initial.onGround || entry == null || target == null || target.y >= initial.y() + 0.5) {
-            return null;
-        }
-        float yaw = MovementSimulator.yawTo(entry.x, entry.z, target.x, target.z);
-        double[] positionGains = new double[]{0.12, 0.2, 0.35, 0.5, 0.75, 1.0, 1.5};
-        double[] velocityGains = new double[]{0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0};
-        double[] deadbands = new double[]{0.02, 0.05, 0.1, 0.16};
-        DropPlan best = null;
-        double bestScore = Double.POSITIVE_INFINITY;
-        for (double positionGain : positionGains) {
-            for (double velocityGain : velocityGains) {
-                for (double deadband : deadbands) {
-                    DropCandidate candidate = this.simulateDropFeedback(collisions, initial, target, yaw, positionGain, velocityGain, deadband);
-                    if (!candidate.landed || !(candidate.score < bestScore)) continue;
-                    bestScore = candidate.score;
-                    best = candidate.plan;
-                }
-            }
-        }
-        return best;
-    }
-
-    /**
-     * Probes a drop launch from the player's live ground state. Steps one tick
-     * with the chosen launch (jump=true applies the 0.42 upward impulse;
-     * jump=false walks off), then checks whether findDropAir can land the
-     * resulting fall. Returns the landing plan if the sim confirms a clean
-     * landing, else null. Used by DropExecutor to pick jump-first/walk-fallback
-     * before leaving the edge.
-     */
-    public DropPlan probeDropLaunch(WorldClient world, EntityPlayerSP player,
-                                    Protocol.Move move, boolean jump) {
-        if (world == null || player == null || move == null
-            || !player.onGround || this.unsupportedPhysicsReason(player) != null) {
-            return null;
-        }
-        CollisionAccess collisions = new WorldCollisionAccess(world, player);
-        SimState ground = new SimState(player.getEntityBoundingBox(),
-            player.motionX, player.motionY, player.motionZ, player.onGround);
-        if (!MovementSimulator.validState(ground)) return null;
-        float yaw = MovementSimulator.yawTo(player.posX, player.posZ, move.exit.x, move.exit.z);
-        StepResult launchStep = this.step(collisions, ground,
-            new SimulationInput(yaw, 1.0, 0.0, false, jump, false));
-        if (!launchStep.valid || launchStep.state.collidedHorizontally) return null;
-        if (launchStep.state.onGround) return null; // didn't leave the ground this tick
-        return this.findDropAir(collisions, launchStep.state, move.entry, move.exit);
-    }
+    // NOTE: findDropAir, probeDropLaunch, and simulateDropFeedback were removed.
+    // The schedule-based drop pipeline (probe a launch → find an air-control
+    // plan → replay it) was replaced by DropExecutor's live-steering approach
+    // (drive forward+sprint with velocity-lead aiming every tick, no precompute).
+    // See DropExecutor.java. DropPlan/DropCandidate classes remain (data only).
 
     private DropCandidate simulateDropFeedback(CollisionAccess collisions, SimState initial, Protocol.Vec target, float yaw, double positionGain, double velocityGain, double deadband) {
         SimState state = initial.copy();
