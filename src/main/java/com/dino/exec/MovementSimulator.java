@@ -330,6 +330,53 @@ public final class MovementSimulator {
         return false;
     }
 
+    /**
+     * Decoupled forward-through-turn sim — the ARBITER for whether the bot can
+     * hold forward+sprint through a turn (preserving sprint) instead of pivoting.
+     *
+     * Replays the caller's per-tick yaw schedule (forward+sprint, no jump) and
+     * returns true ONLY if the bot reaches the exit cell AND stays collision-free
+     * for the whole schedule. Both conditions together: "safe AND on-track."
+     *
+     * Arrival is checked as SETTLED, not a transient pass: once the bot first
+     * reaches the exit cell on ground, the sim continues stepping to confirm it
+     * does not immediately sail past into a collision. This avoids the previous
+     * regression where a collision-only check approved off-path drifts.
+     *
+     * Rotation-AGNOSTIC: it does not know HOW the bot turns, only the resulting
+     * yaw each tick (the schedule). Swapping rotation systems only changes the
+     * schedule the executor hands in; this method is untouched.
+     */
+    public boolean simForwardThroughYaws(WorldClient world, EntityPlayerSP player,
+                                         float[] yawSchedule,
+                                         double targetX, double targetY, double targetZ) {
+        if (world == null || player == null || yawSchedule == null || yawSchedule.length == 0
+            || this.unsupportedPhysicsReason(player) != null) {
+            return false;
+        }
+        WorldCollisionAccess collisions = new WorldCollisionAccess(world, player);
+        SimState state = new SimState(player.getEntityBoundingBox(),
+            player.motionX, player.motionY, player.motionZ, player.onGround);
+        if (!MovementSimulator.validState(state) || !state.onGround) return false;
+
+        int limit = Math.min(MAX_SIMULATION_TICKS, yawSchedule.length);
+        boolean reachedExit = false;
+        for (int tick = 0; tick < limit; tick++) {
+            StepResult result = this.step(collisions, state,
+                new SimulationInput(yawSchedule[tick], 1.0, 0.0, true, false, false));
+            if (!result.valid || result.state.collidedHorizontally) return false;
+            state = result.state;
+            double dy = Math.abs(state.y() - targetY);
+            if (!reachedExit
+                && MovementSimulator.floor(state.x()) == MovementSimulator.floor(targetX)
+                && MovementSimulator.floor(state.z()) == MovementSimulator.floor(targetZ)
+                && dy < 0.5 && state.onGround) {
+                reachedExit = true;
+            }
+        }
+        return reachedExit;
+    }
+
     static boolean isPreciseLaunchKind(Protocol.MovementKind kind) {
         switch (kind) {
             case ASCEND: case GAP_JUMP: case PARKOUR_DIAGONAL:
