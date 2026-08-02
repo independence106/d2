@@ -373,7 +373,19 @@ public final class PathExecutor {
             case NEO: return 145;
             case SWIM: return 110;
             case CLIMB: return 35 + Math.min(160, (int)Math.ceil(Math.abs(move.exit.y - move.entry.y) * 20.0));
-            case DROP: case STRAIGHT_DOWN: return 45 + Math.min(120, (int)Math.ceil(Math.abs(move.exit.y - move.entry.y) * 10.0));
+            case DROP: case STRAIGHT_DOWN: {
+                // The jump-clear executor may spend ticks turning, probing both
+                // launches, and coasting to bleed speed before leaving the edge.
+                // A merged DROP can also span horizontal distance (walk->drop
+                // merge). Base 80 absorbs the pre-launch phase; scale by both
+                // fall height and horizontal run so long merged drops have room.
+                double fall = Math.abs(move.exit.y - move.entry.y);
+                double hDist = Math.sqrt(
+                    (move.exit.x - move.entry.x) * (move.exit.x - move.entry.x)
+                    + (move.exit.z - move.entry.z) * (move.exit.z - move.entry.z));
+                return 80 + Math.min(120, (int)Math.ceil(fall * 10.0))
+                          + Math.min(160, (int)Math.ceil(hDist * 14.0));
+            }
             case BRIDGE: return 75;
             case TOWER: return 110;
             // WALK/DIAGONAL_WALK may be merged into long straight segments by the
