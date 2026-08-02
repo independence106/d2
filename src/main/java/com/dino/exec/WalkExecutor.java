@@ -62,7 +62,12 @@ public class WalkExecutor extends MovementExecutor {
             // is preserved; if no (would drift/collide), pivot in place. The sim is
             // the sole arbiter — no yaw threshold. It is rotation-AGNOSTIC (takes a
             // yaw schedule), so the rotation system can be swapped later untouched.
-            if (w != null && mayHoldSprintThroughTurn(w, player, targetYaw, move.exit)) {
+            // Only hold sprint through the turn when the NEXT move is also a walk —
+            // preserving sprint only helps when the next segment will sprint-jump.
+            // A precise-launch next move (ASCEND/NEO/DROP/etc.) needs a near-settled,
+            // low-momentum entry; feeding it residual sprint would poison its launch.
+            if (w != null && nextMove != null && isWalkMovement(nextMove.kind)
+                && mayHoldSprintThroughTurn(w, player, targetYaw, move.exit)) {
                 lastFrame = movementFrame(turnedYaw, null, true, 0.0, false, true, false);
                 return monitorProgress(move.exit);
             }

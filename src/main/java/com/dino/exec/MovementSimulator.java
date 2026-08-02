@@ -359,9 +359,9 @@ public final class MovementSimulator {
             player.motionX, player.motionY, player.motionZ, player.onGround);
         if (!MovementSimulator.validState(state) || !state.onGround) return false;
 
-        int limit = Math.min(MAX_SIMULATION_TICKS, yawSchedule.length);
+        // The caller caps the schedule length; replay exactly that many ticks.
         boolean reachedExit = false;
-        for (int tick = 0; tick < limit; tick++) {
+        for (int tick = 0; tick < yawSchedule.length; tick++) {
             StepResult result = this.step(collisions, state,
                 new SimulationInput(yawSchedule[tick], 1.0, 0.0, true, false, false));
             if (!result.valid || result.state.collidedHorizontally) return false;
