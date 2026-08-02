@@ -393,17 +393,18 @@ public final class Protocol {
                 throw new ProtocolException("Invalid WALK geometry at " + index);
             }
             case DIAGONAL_WALK: {
-                // Merged diagonals: both axes must move, and allow any slope up
-                // to 45 degrees (|dy| <= horizontal) for staircase merges.
-                if (dx >= 0.01 && dz >= 0.01 && Math.abs(dy) <= horizontal) break;
+                // A merged DIAGONAL_WALK segment keeps the first node's kind but
+                // can net to a single axis (e.g. a NE/SE zigzag nets purely
+                // north). So don't require both axes to move; just require a
+                // valid non-zero move up to a 45-degree slope.
+                if (horizontal >= 0.01 && Math.abs(dy) <= horizontal) break;
                 throw new ProtocolException("Invalid DIAGONAL_WALK geometry at " + index);
             }
             case ASCEND: {
-                // Merged ascents chain many single-step-ups into one segment, so
-                // net dy can be several blocks. Allow any upward climb (dy > 0)
-                // up to a 45-degree slope (dy <= horizontal); the global 64.0 dy
-                // ceiling guards the absurd case.
-                if (dy > 0.0 && dy <= horizontal) break;
+                // ASCEND is not merged by string-pull (simWalkSegment is too
+                // permissive for vertical climbs), so keep the original
+                // single-step-up constraint: dy in [0.5, 1.5].
+                if (dy >= 0.5 && dy <= 1.5 && horizontal >= 0.01) break;
                 throw new ProtocolException("Invalid ASCEND geometry at " + index);
             }
             case DROP: {

@@ -95,8 +95,7 @@ public class SimStringPullOpt {
     private boolean isSimplifiableKind(Protocol.MovementKind kind) {
         return kind == Protocol.MovementKind.WALK
             || kind == Protocol.MovementKind.DIAGONAL_WALK
-            || kind == Protocol.MovementKind.DROP
-            || kind == Protocol.MovementKind.ASCEND;
+            || kind == Protocol.MovementKind.DROP;
     }
 
     private Protocol.Move mergeSegment(List<Protocol.Move> moves, int startIdx, int endIdx) {

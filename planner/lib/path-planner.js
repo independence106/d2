@@ -1306,7 +1306,7 @@ function getNeighbors (
 function stringPull (world, moves) {
   if (!Array.isArray(moves) || moves.length <= 1) return moves
 
-  const SIMPLIFIABLE = new Set(["WALK", "DIAGONAL_WALK", "DROP", "ASCEND"])
+  const SIMPLIFIABLE = new Set(["WALK", "DIAGONAL_WALK", "DROP"])
 
   function canSimplifyRange (startIdx, endIdx) {
     let hasDrop = false
