@@ -7,7 +7,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.init.Blocks;
+import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.BlockPos;
+import net.minecraft.block.state.IBlockState;
 
 /**
  * Tick-driven orchestrator that delegates to {@link MovementExecutor} subclasses.
@@ -321,9 +323,17 @@ public final class PathExecutor {
                         if (dx * dx + dz * dz <= 0.25) return true;
                     }
                 }
-                return reached(player, move.exit, true, arrivalTolerance(move));
+                // AABB-contact arrival: complete as soon as the bot's bounding box
+                // is physically touching the target block's floor, even off-center.
+                // Falls back to the point-distance check if the block has no solid
+                // collision box (e.g. the target is air/non-collidable).
+                return standingOnTargetBlock(player, move.exit)
+                    || reached(player, move.exit, true, arrivalTolerance(move));
             case ASCEND: case GAP_JUMP: case PARKOUR_DIAGONAL: case NEO:
                 return groundedInTargetBlock(player, move.exit);
+            case DROP: case STRAIGHT_DOWN:
+                return standingOnTargetBlock(player, move.exit)
+                    || reached(player, move.exit, true, arrivalTolerance(move));
             default:
                 return reached(player, move.exit, true, arrivalTolerance(move));
         }
@@ -348,6 +358,33 @@ public final class PathExecutor {
         return player.onGround && floor(player.posX) == floor(target.x)
             && floor(player.posZ) == floor(target.z)
             && Math.abs(player.getEntityBoundingBox().minY - target.y) <= 0.26;
+    }
+
+    /**
+     * AABB-contact arrival: true when the player's bounding box overlaps a
+     * collision box of the block directly below the target position. This
+     * completes a move as soon as the bot is physically standing on the target
+     * block, even if it is off-center — matching the mineflayer reference's
+     * contact-based completion. Gated by onGround and a vertical sanity check.
+     * The no-collision guarantee is independent (enforced by the sim), so this
+     * only decides WHEN to declare arrival, not WHETHER the move is safe.
+     */
+    static boolean standingOnTargetBlock(EntityPlayerSP player, Protocol.Vec target) {
+        if (!player.onGround) return false;
+        if (Math.abs(player.getEntityBoundingBox().minY - target.y) > 0.3) return false;
+        WorldClient world = Minecraft.getMinecraft().theWorld;
+        if (world == null) return false;
+        // Block whose top surface the bot stands on = the block below exit.y.
+        int bx = floor(target.x);
+        int by = floor(target.y) - 1;
+        int bz = floor(target.z);
+        BlockPos pos = new BlockPos(bx, by, bz);
+        IBlockState state = world.getBlockState(pos);
+        Block block = state.getBlock();
+        if (block == null || block == Blocks.air) return false;
+        AxisAlignedBB collision = block.getCollisionBoundingBox(world, pos, state);
+        if (collision == null) return false; // non-solid (e.g. flowers) — fall back to distance
+        return player.getEntityBoundingBox().intersectsWith(collision);
     }
 
     static boolean withinExit(EntityPlayerSP player, Protocol.Vec target, double hTol, double vTol) {

@@ -171,12 +171,18 @@ public final class MovementSimulator {
     }
 
     static boolean landedOnDropTarget(SimState state, Protocol.Vec target) {
-        double dz;
-        if (state == null || target == null || !state.onGround || MovementSimulator.floor(state.x()) != MovementSimulator.floor(target.x) || MovementSimulator.floor(state.z()) != MovementSimulator.floor(target.z) || Math.abs(state.y() - target.y) > 0.26) {
+        // Block-level landing: accept landing anywhere in the target cell (not
+        // just within 0.3 of center). The bot often lands off-center after a
+        // forward-momentum launch but in the correct cell; rejecting those
+        // caused the sim to discard valid drops. The onGround + cell-floor + Y
+        // checks still confirm a real landing on the target block.
+        if (state == null || target == null || !state.onGround
+            || MovementSimulator.floor(state.x()) != MovementSimulator.floor(target.x)
+            || MovementSimulator.floor(state.z()) != MovementSimulator.floor(target.z)
+            || Math.abs(state.y() - target.y) > 0.26) {
             return false;
         }
-        double dx = state.x() - target.x;
-        return dx * dx + (dz = state.z() - target.z) * dz <= 0.09;
+        return true;
     }
 
     private static double digitalControl(double value, double deadband) {
@@ -302,7 +308,6 @@ public final class MovementSimulator {
         if (!MovementSimulator.validState(state)) return false;
 
         float yaw = MovementSimulator.yawTo(player.posX, player.posZ, targetX, targetZ);
-        double arrivalRadiusSq = 0.35 * 0.35;
 
         for (int tick = 0; tick < MAX_SIMULATION_TICKS; tick++) {
             boolean aboveTarget = state.y() < targetY - 0.1;
@@ -312,10 +317,14 @@ public final class MovementSimulator {
             if (!result.valid || result.state.collidedHorizontally) return false;
             state = result.state;
 
-            double dx = state.x() - targetX;
-            double dz = state.z() - targetZ;
             double dy = Math.abs(state.y() - targetY);
-            if (dx * dx + dz * dz <= arrivalRadiusSq && dy < 0.5 && state.onGround)
+            // Block-level arrival: reached the target cell (not within 0.35 of
+            // center). A sprinting bot often passes slightly off-center; the
+            // cell check lets the merge validate as soon as the bot is standing
+            // in the target block. onGround + collidedHorizontally gate safety.
+            if (MovementSimulator.floor(state.x()) == MovementSimulator.floor(targetX)
+                && MovementSimulator.floor(state.z()) == MovementSimulator.floor(targetZ)
+                && dy < 0.5 && state.onGround)
                 return true;
         }
         return false;
