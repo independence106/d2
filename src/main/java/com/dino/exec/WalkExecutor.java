@@ -10,6 +10,8 @@ public class WalkExecutor extends MovementExecutor {
     private static final double PRECISE_NEXT_DECEL_HDIST_SQUARED = 9.0;
     private static final float ANTICIPATION_BLEND = 0.35f;
     private static final float ANTICIPATION_RANGE_SQUARED = 4.0f;
+    /** How many ticks of rotation to model for the run-through-turn sim. */
+    private static final int MAX_SIM_TICKS = 32;
 
     public WalkExecutor() {}
 
@@ -53,6 +55,16 @@ public class WalkExecutor extends MovementExecutor {
         float yawError = Math.abs(MovementSimulator.wrapDegrees(targetYaw - player.rotationYaw));
 
         if (!walkMayAdvance(distSq, yawError)) {
+            // Turning. Stopping to pivot (face-only, forward=false) breaks sprint in
+            // 1.8.9, which kills sprint-jump on the following segment. Instead, hold
+            // forward+sprint through the turn IF the sim confirms the run-through
+            // trajectory is collision-free. Fall back to face-only if it would hit a
+            // wall or drift off. The sim is decoupled (takes a yaw schedule), so the
+            // rotation system can be swapped later without touching it.
+            if (w != null && mayHoldSprintThroughTurn(w, player, targetYaw, move.exit)) {
+                lastFrame = movementFrame(turnedYaw, null, true, 0.0, false, true, false);
+                return monitorProgress(move.exit);
+            }
             lastFrame = InputFrame.face(turnedYaw);
             return monitorProgress(move.exit);
         }
@@ -67,6 +79,28 @@ public class WalkExecutor extends MovementExecutor {
         boolean jump = wantJump && (w == null || simulator.sprintJumpLandsClean(w, player, move, nextMove));
         lastFrame = movementFrame(turnedYaw, null, true, 0.0, jump, sprint, false);
         return monitorProgress(move.exit);
+    }
+
+    /**
+     * Builds the yaw schedule the bot WOULD follow turning toward targetYaw at
+     * MAX_YAW_RATE, then asks the decoupled sim whether holding forward+sprint
+     * through that schedule reaches the exit without collision. This is the ONE
+     * place that knows the rotation algorithm; swap smoothTurnToward for a
+     * different system here and the sim stays unchanged.
+     */
+    private boolean mayHoldSprintThroughTurn(WorldClient world, EntityPlayerSP player,
+                                             float targetYaw, Protocol.Vec exit) {
+        // Model the rotation the bot will actually take: cap each tick at
+        // MAX_YAW_RATE toward the target until aligned, then hold heading.
+        java.util.List<Float> schedule = new java.util.ArrayList<>();
+        float simYaw = player.rotationYaw;
+        for (int i = 0; i < MAX_SIM_TICKS; i++) {
+            simYaw = smoothTurnToward(simYaw, targetYaw, MAX_YAW_RATE);
+            schedule.add(simYaw);
+        }
+        float[] yaws = new float[schedule.size()];
+        for (int i = 0; i < yaws.length; i++) yaws[i] = schedule.get(i);
+        return simulator.simForwardThroughYaws(world, player, yaws, exit.x, exit.y, exit.z);
     }
 
     /**

@@ -330,6 +330,53 @@ public final class MovementSimulator {
         return false;
     }
 
+    /**
+     * Decoupled forward-through-turn sim. Simulates the bot holding forward+sprint
+     * while rotating, where the per-tick yaw is provided by the caller's
+     * {@code yawSchedule} (e.g. produced by smoothTurnToward, OpenMyau's
+     * RotationManager, or any future rotation system). Returns true if the bot
+     * reaches the target cell without a horizontal collision.
+     *
+     * This sim is rotation-AGNOSTIC: it does not know HOW the bot turns, only the
+     * resulting yaw each tick. Swapping the rotation system later only changes
+     * the yaw schedule the executor hands in; this method is untouched.
+     *
+     * Used by WalkExecutor to decide whether the bot can hold forward+sprint
+     * through a turn (preserving sprint so sprint-jump stays available) instead
+     * of stopping to pivot (which breaks sprint in 1.8.9).
+     */
+    public boolean simForwardThroughYaws(WorldClient world, EntityPlayerSP player,
+                                         float[] yawSchedule,
+                                         double targetX, double targetY, double targetZ) {
+        if (world == null || player == null || yawSchedule == null || yawSchedule.length == 0
+            || this.unsupportedPhysicsReason(player) != null) {
+            return false;
+        }
+        WorldCollisionAccess collisions = new WorldCollisionAccess(world, player);
+        SimState state = new SimState(player.getEntityBoundingBox(),
+            player.motionX, player.motionY, player.motionZ, player.onGround);
+        if (!MovementSimulator.validState(state)) return false;
+
+        int limit = Math.min(MAX_SIMULATION_TICKS, yawSchedule.length);
+        for (int tick = 0; tick < limit; tick++) {
+            float yaw = yawSchedule[tick];
+            // Hold forward+sprint, no jump — this models a run-through-the-turn.
+            // Sprint-jump eligibility during/after the turn is decided separately
+            // by the executor; here we only verify the run is collision-free.
+            StepResult result = this.step(collisions, state,
+                new SimulationInput(yaw, 1.0, 0.0, true, false, false));
+            if (!result.valid || result.state.collidedHorizontally) return false;
+            state = result.state;
+
+            double dy = Math.abs(state.y() - targetY);
+            if (MovementSimulator.floor(state.x()) == MovementSimulator.floor(targetX)
+                && MovementSimulator.floor(state.z()) == MovementSimulator.floor(targetZ)
+                && dy < 0.5 && state.onGround)
+                return true;
+        }
+        return false;
+    }
+
     static boolean isPreciseLaunchKind(Protocol.MovementKind kind) {
         switch (kind) {
             case ASCEND: case GAP_JUMP: case PARKOUR_DIAGONAL:
